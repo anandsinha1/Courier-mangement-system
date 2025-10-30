@@ -1,0 +1,171 @@
+Stored Procedure for inserting new courier requests:
+
+
+DELIMITER $$
+
+CREATE PROCEDURE InsertCourierRequest(
+    IN p_name VARCHAR(255),
+    IN p_email VARCHAR(255),
+    IN p_phone VARCHAR(15),
+    IN p_pickup_address TEXT,
+    IN p_delivery_address TEXT,
+    IN p_package_description TEXT
+)
+BEGIN
+    INSERT INTO CourierRequests (name, email, phone, pickup_address, delivery_address, package_description, status)
+    VALUES (p_name, p_email, p_phone, p_pickup_address, p_delivery_address, p_package_description, 'Pending');
+END $$
+
+DELIMITER ;
+
+
+
+Trigger to automatically update scheduled_date and estimated_delivery_date when the status of a request is updated to "Scheduled":
+
+
+DELIMITER $$
+
+CREATE TRIGGER UpdateScheduledCourier
+AFTER UPDATE ON CourierRequests
+FOR EACH ROW
+BEGIN
+    IF NEW.status = 'Scheduled' THEN
+        SET NEW.scheduled_date = NOW();
+        SET NEW.estimated_delivery_date = DATE_ADD(NOW(), INTERVAL FLOOR(1 + (RAND() * 7)) DAY);
+    END IF;
+END $$
+
+DELIMITER ;
+
+
+
+
+
+nested query,
+
+SELECT * FROM Customers 
+WHERE id IN (
+    SELECT customer_id 
+    FROM courierrequests 
+    WHERE status = 'Pending'
+);
+
+SELECT * FROM courierrequests 
+WHERE customer_id IN (
+    SELECT customer_id 
+    FROM courierrequests 
+    WHERE status = 'Scheduled'
+);
+
+
+ join queries
+JOIN queries to fetch data from multiple tables. Below are some examples
+//joining names
+SELECT r.id, c.name, r.pickup_address, r.delivery_address, r.package_description, r.status
+FROM CourierRequests r
+JOIN Customers c ON r.customer_id = c.id
+WHERE r.status = 'Pending'; 
+
+
+
+SELECT r.id, c.name, r.pickup_address, r.delivery_address, r.package_description, r.status
+FROM courierrequests r
+JOIN Customers c ON r.customer_id = c.id
+WHERE r.status = 'Pending';
+
+
+ aggregate queries
+
+
+SELECT COUNT(*) AS scheduled_count
+FROM courierrequests
+WHERE status = 'Scheduled';
+
+
+SELECT customer_id, COUNT(*) AS pending_requests
+FROM courierrequests
+WHERE status = 'Pending'
+GROUP BY customer_id;
+
+
+
+SELECT scheduled_date, COUNT(*) AS scheduled_count
+FROM courierrequests
+WHERE status = 'Scheduled'
+GROUP BY scheduled_date;
+
+
+Aggregate Query Example with JOIN
+
+SELECT c.name, COUNT(r.id) AS pending_requests
+FROM courierrequests r
+JOIN Customers c ON r.customer_id = c.id
+WHERE r.status = 'Pending'
+GROUP BY c.name;
+
+
+
+
+CRUD OPERATIONS:
+1. Create
+
+Customer Registration:
+
+cursor.execute("""
+    INSERT INTO Customers (name, email, phone) 
+    VALUES (%s, %s, %s)
+""", (name, email, phone))
+conn.commit()
+Inserts new customer details into the Customers table.
+
+Courier Registration:cursor.execute("""
+    SELECT c.name, COUNT(r.id) AS pending_requests
+    FROM Customers c
+    LEFT JOIN CourierRequests r ON c.id = r.customer_id
+    WHERE c.name = %s AND r.status = 'Pending'
+    GROUP BY c.name
+""", (customer_name,))
+result = cursor.fetchone()
+
+cursor.execute("""
+    INSERT INTO CourierRequests (customer_id, pickup_address, delivery_address, package_description, status)
+    VALUES (%s, %s, %s, %s, 'Pending')
+""", (customer_id, pickup_address, delivery_address, package_description))
+conn.commit()
+
+
+2. Read
+Fetching Pending Courier Requests:
+
+cursor.execute("""
+    SELECT r.id, c.name, r.pickup_address, r.delivery_address, r.package_description, r.status
+    FROM CourierRequests r
+    JOIN Customers c ON r.customer_id = c.id
+    WHERE r.status = 'Pending'
+""")
+pending_requests = cursor.fetchall()
+
+
+3. Update
+
+Marking Courier as Scheduled:
+cursor.execute("""
+    UPDATE CourierRequests
+    SET status = 'Scheduled', scheduled_date = %s, estimated_delivery_date = %s
+    WHERE id = %s
+""", (scheduled_date, estimated_delivery_date, request['id']))
+conn.commit()
+
+Rescheduling Courier:
+cursor.execute("""
+    UPDATE CourierRequests
+    SET scheduled_date = %s, estimated_delivery_date = %s
+    WHERE id = %s
+""", (new_scheduled_date, new_estimated_delivery_date, request['id']))
+conn.commit()
+
+
+
+
+
+
